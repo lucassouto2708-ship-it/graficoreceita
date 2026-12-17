@@ -126,6 +126,8 @@
     <div class="row">
       <button id="btnProcess" disabled>Processar PDF</button>
       <button class="secondary" id="btnExport" disabled>Exportar Excel</button>
+      <button class="secondary" id="btnImportar" title="Carrega um resultado já processado (arquivo .json), sem precisar refazer o OCR">Importar resultado (.json)</button>
+      <input type="file" id="importInput" accept="application/json,.json" style="display:none;">
     </div>
     <progress id="progressBar" value="0" max="1" style="display:none;"></progress>
     <div id="status"></div>

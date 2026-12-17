@@ -144,6 +144,22 @@ function carregarResultadoDoCache() {
   }
 }
 
+// Importa um resultado já processado (JSON no mesmo formato do cache) — evita refazer o OCR.
+document.getElementById('btnImportar').addEventListener('click', () => document.getElementById('importInput').click());
+document.getElementById('importInput').addEventListener('change', async (ev) => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  try {
+    const o = JSON.parse(await f.text());
+    if (!o || typeof o.totalGeral !== 'number' || !o.porTributo || !o.porData) throw new Error('arquivo não é um resultado válido');
+    localStorage.setItem(CACHE_KEY, JSON.stringify(o));
+    location.reload();
+  } catch (e) {
+    alert('Não foi possível importar: ' + e.message);
+  }
+  ev.target.value = '';
+});
+
 function limparCache() {
   localStorage.removeItem(CACHE_KEY);
   lastResult = null;
