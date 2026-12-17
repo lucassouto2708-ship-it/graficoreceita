@@ -1488,7 +1488,11 @@ async function extrairTexto(file, onProgress) {
   // automático tenta detectar colunas sozinho e é exatamente o que fazia o Tesseract reconhecer o
   // mesmo trecho duas vezes nesse tipo de relatório (rótulo numa "coluna", valor bem afastado em
   // outra); forçando bloco único ele lê linha por linha na ordem natural, sem duplicar.
-  const numWorkers = Math.max(2, Math.min(8, navigator.hardwareConcurrency || 4));
+  // Cada worker do Tesseract carrega ~300-500MB (motor + dicionário). Em PCs com pouca memória
+  // (<= 8GB, ou poucos núcleos) 4+ workers + o PDF de dezenas de MB travam a aba — por isso o teto é menor.
+  const memGB = navigator.deviceMemory || 4;
+  const nucleos = navigator.hardwareConcurrency || 4;
+  const numWorkers = (memGB <= 8 || nucleos <= 4) ? 2 : Math.max(2, Math.min(4, nucleos - 2));
   const scheduler = Tesseract.createScheduler();
   for (let i = 0; i < numWorkers; i++) {
     onProgress(0, `Preparando OCR (iniciando ${i + 1}/${numWorkers} processos em paralelo)...`);
@@ -1550,6 +1554,7 @@ async function extrairTexto(file, onProgress) {
     await Promise.all(executores);
   }
 
+  const inicioOCR = Date.now();
   const todasPaginas = Array.from({ length: pdf.numPages }, (_, i) => i + 1);
   await processarComLimite(todasPaginas, async (p) => {
     const idx = p - 1;
@@ -1557,7 +1562,10 @@ async function extrairTexto(file, onProgress) {
     resultados[idx] = r.texto;
     confiancas[idx] = r.confianca;
     concluidas++;
-    onProgress(concluidas / pdf.numPages, `OCR: ${concluidas} de ${pdf.numPages} páginas concluídas (${numWorkers} em paralelo)...`);
+    const dec = (Date.now() - inicioOCR) / 1000;
+    const resta = Math.round(dec / concluidas * (pdf.numPages - concluidas));
+    const fmt = (sec) => sec >= 60 ? `${Math.floor(sec / 60)} min ${sec % 60}s` : `${sec}s`;
+    onProgress(concluidas / pdf.numPages, `OCR: ${concluidas} de ${pdf.numPages} páginas concluídas (${numWorkers} em paralelo) — decorrido ${fmt(Math.round(dec))}, faltam ~${fmt(resta)}. Mantenha esta aba aberta e em primeiro plano.`);
   }, numWorkers);
 
   // Segunda passada automática, só nas páginas que ficaram abaixo do limiar de confiança: renderiza
