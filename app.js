@@ -1463,7 +1463,7 @@ btnProcess.addEventListener('click', async () => {
       progressBar.value = frac;
       statusEl.textContent = msg;
     });
-    const resultado = parseMinuta(texto);
+    const resultado = ehPDFExportado(texto) ? parseExportado(texto) : parseMinuta(texto);
     resultado.nomeArquivo = currentFile.name;
     lastResult = resultado;
     renderizarResultado(resultado);
@@ -1794,6 +1794,58 @@ function parseMinuta(texto) {
   let totalGeral = 0;
   for (const v of porTributo.values()) totalGeral += v;
 
+  return { porTributo, porSub, porData, porDataTributo, totalGeral };
+}
+
+// ── Reimportação do PDF que o próprio app exporta ("Exportar PDF" do ano) ─────────────────────────
+// Esse PDF tem texto embutido (não precisa de OCR) e traz o resumo por tributo/sub-item e a
+// movimentação diária por data. Reconstrói o mesmo resultado que o parseMinuta devolveria.
+function ehPDFExportado(texto) {
+  return /Apuração de Arrecadação Contábil/.test(texto) && /Resumo por tributo/.test(texto)
+    && /TOTAL GERAL/.test(texto) && !/MINUTA DE ARRECADA/i.test(texto);
+}
+
+function parseExportado(texto) {
+  const RE_LINHA = /^(.*?)\s+(-?\d{1,3}(?:\.\d{3})*,\d{2})$/;
+  const RE_DATA = /^(\d{2}\/\d{2}\/\d{4})\s+(-?\d{1,3}(?:\.\d{3})*,\d{2})$/;
+  const linhas = texto.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const iResumo = linhas.findIndex(l => /^Resumo por tributo$/i.test(l));
+  const iMov = linhas.findIndex((l, i) => i > iResumo && /^Movimentação diária$/i.test(l));
+  if (iResumo < 0) throw new Error('não encontrei "Resumo por tributo" neste PDF.');
+  const valor = (l) => { const m = RE_LINHA.exec(l); return m ? { nome: m[1], v: parseValorBR(m[2]) } : null; };
+  const ruido = (l) => /^(TIPO DE TRIBUTO|DATA|about:blank|\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2})/.test(l) && !RE_DATA.test(l);
+
+  // 1) Resumo: cada tributo (cabeçalho com o total) é seguido de sub-itens cuja soma fecha o total.
+  const resumo = linhas.slice(iResumo + 1, iMov < 0 ? linhas.length : iMov).filter(l => !ruido(l)).map(valor).filter(Boolean);
+  const porTributo = new Map(), porSub = new Map();
+  let totalGeral = null;
+  for (let i = 0; i < resumo.length; i++) {
+    const cab = resumo[i];
+    if (/^TOTAL GERAL$/i.test(cab.nome)) { totalGeral = cab.v; break; }
+    let soma = 0, j = i + 1;
+    while (j < resumo.length && soma < cab.v - 0.005) { soma += resumo[j].v; j++; }
+    porTributo.set(cab.nome, cab.v);
+    if (Math.abs(soma - cab.v) < 0.015 && j > i + 1) {
+      const sub = new Map();
+      for (let k = i + 1; k < j; k++) sub.set(resumo[k].nome, (sub.get(resumo[k].nome) || 0) + resumo[k].v);
+      porSub.set(cab.nome, sub);
+      i = j - 1;
+    }
+  }
+  if (totalGeral == null) totalGeral = [...porTributo.values()].reduce((s, v) => s + v, 0);
+
+  // 2) Movimentação diária: linha "DD/MM/AAAA valor" seguida das linhas por tributo daquele dia.
+  const porData = new Map(), porDataTributo = new Map();
+  if (iMov >= 0) {
+    let dataAtual = null;
+    for (const l of linhas.slice(iMov + 1)) {
+      const md = RE_DATA.exec(l);
+      if (md) { dataAtual = md[1]; porData.set(dataAtual, (porData.get(dataAtual) || 0) + parseValorBR(md[2])); porDataTributo.set(dataAtual, porDataTributo.get(dataAtual) || new Map()); continue; }
+      if (!dataAtual || ruido(l)) continue;
+      const v = valor(l);
+      if (v) { const m = porDataTributo.get(dataAtual); m.set(v.nome, (m.get(v.nome) || 0) + v.v); }
+    }
+  }
   return { porTributo, porSub, porData, porDataTributo, totalGeral };
 }
 

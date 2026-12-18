@@ -17,6 +17,7 @@ Depois abra `http://localhost:8767` no navegador.
 ## Funcionalidades
 
 - Upload de PDF (com ou sem texto embutido — faz OCR automático se necessário)
+- Também aceita o PDF que o próprio app exporta ("Exportar PDF" do ano): reconstrói tributos, sub-itens e movimentação diária direto do texto, em menos de 1 segundo e sem OCR
 - Discriminação por tributo (ISSQN, IPTU, ITBI, Arrecadação Diversas, Taxas, COSIP, Multa de Trânsito, IRRF, Simples, ITR, CFEM etc.) com detalhamento de sub-itens (ex.: Principal x Multas e Juros)
 - Dívida Ativa detalhada por tributo de origem
 - Gráfico de pizza (por tributo) e gráfico de arrecadação diária com média e desvio padrão
